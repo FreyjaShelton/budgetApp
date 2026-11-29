@@ -9,6 +9,8 @@ import { addMonths, addMonthsToDate, currentMonth, endOfMonth, formatDate, forma
  * - Positive Available rolls into next month. Negative Available resets to zero next month:
  *   - Cash overspending (spending from checking/savings/cash) is taken out of next month's RTA.
  *   - Credit overspending (unfunded credit card spending) becomes card debt instead.
+ * - Cash spending never reduces what's set aside for a card. When a category can't cover both,
+ *   card spending is funded first and the shortfall is cash overspending.
  * - Spending on a credit card moves the funded portion from the spending category into that
  *   card's payment category, so the money is set aside to pay the card. Payments from budget
  *   accounts to the card reduce the payment category.
@@ -205,7 +207,9 @@ export function computeBudget(data: BudgetData, through: MonthKey, now: MonthKey
       const cashAct = b?.cash.get(c.id) ?? 0;
       const byCard = b?.credit.get(c.id);
 
-      let funds = carryIn + asg + cashAct;
+      // Net spending from checking, savings or cash never takes money away from the card: whatever
+      // isn't covered becomes cash overspending. Net money returned there can fund card spending.
+      let funds = carryIn + asg + Math.max(0, cashAct);
       let creditAct = 0;
       let unfundedCredit = 0;
       if (byCard) {

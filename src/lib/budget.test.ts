@@ -126,6 +126,45 @@ describe('computeBudget', () => {
     expect(uncategorized(d)).toHaveLength(0);
   });
 
+  it('uncovered checking spending does not reduce the card payment', () => {
+    const d = data({
+      transactions: [
+        tx({ accountId: 'cc', date: '2026-01-03', amount: -10000, categoryId: 'groc' }),
+        tx({ accountId: 'chk', date: '2026-01-05', amount: -6000, categoryId: 'groc' }),
+      ],
+      assignments: [asg('2026-01', 'groc', 10000)],
+    });
+    const jan = computeBudget(d, '2026-01').get('2026-01')!;
+    expect(jan.categories.get('ccpay')!.available).toBe(10000);
+    const g = jan.categories.get('groc')!;
+    expect(g.available).toBe(-6000);
+    expect(g.cashOverspent).toBe(6000);
+    expect(g.creditOverspent).toBe(0);
+  });
+
+  it('with nothing assigned, checking and card shortfalls stay separate', () => {
+    const d = data({
+      transactions: [
+        tx({ accountId: 'cc', date: '2026-01-03', amount: -4000, categoryId: 'groc' }),
+        tx({ accountId: 'chk', date: '2026-01-05', amount: -6000, categoryId: 'groc' }),
+      ],
+    });
+    const jan = computeBudget(d, '2026-01').get('2026-01')!;
+    expect(jan.categories.get('ccpay')!.available).toBe(0);
+    expect(jan.categories.get('groc')).toMatchObject({ cashOverspent: 6000, creditOverspent: 4000 });
+  });
+
+  it('money returned to checking can still fund card spending', () => {
+    const d = data({
+      transactions: [
+        tx({ accountId: 'cc', date: '2026-01-03', amount: -4000, categoryId: 'groc' }),
+        tx({ accountId: 'chk', date: '2026-01-05', amount: 4000, categoryId: 'groc' }),
+      ],
+    });
+    const jan = computeBudget(d, '2026-01').get('2026-01')!;
+    expect(jan.categories.get('ccpay')!.available).toBe(4000);
+  });
+
   it('card refunds return money from the payment category', () => {
     const d = data({
       transactions: [

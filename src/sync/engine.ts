@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { db } from '../db';
+import { logSynced } from '../history';
 import type { BudgetData } from '../types';
 import { deriveKey, newKdf, open, seal, type Envelope, type Kdf } from './crypto';
 import * as drive from './drive';
@@ -52,7 +53,7 @@ async function readSnapshot(): Promise<BudgetData> {
 
 /** Replace local data with `next`, but only if local still equals `expected` (atomic). */
 async function writeSnapshotIfUnchanged(expected: BudgetData, next: BudgetData): Promise<boolean> {
-  return db.transaction('rw', [db.accounts, db.groups, db.categories, db.transactions, db.assignments], async () => {
+  return db.transaction('rw', [db.accounts, db.groups, db.categories, db.transactions, db.assignments, db.history], async () => {
     const current = await readSnapshot();
     if (fingerprint(current) !== fingerprint(expected)) return false;
     for (const t of TABLES) {
@@ -64,6 +65,7 @@ async function writeSnapshotIfUnchanged(expected: BudgetData, next: BudgetData):
       if (puts.length) await table.bulkPut(puts);
       if (dels.length) await table.bulkDelete(dels);
     }
+    await logSynced(current, next);
     return true;
   });
 }

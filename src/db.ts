@@ -1,5 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { OPEN_BUDGET_ID, dbName } from './budgets';
+import type { HistoryEntry } from './history';
 import type { Account, Assignment, BudgetData, Category, CategoryGroup, Transaction } from './types';
 
 class BudgetDB extends Dexie {
@@ -11,8 +13,12 @@ class BudgetDB extends Dexie {
   /** Device-local settings (sync config, last synced snapshot). Never synced or exported. */
   meta!: Table<{ key: string }, string>;
 
+  /** The changelog, used for undo/redo. Device-local, like meta. */
+  history!: Table<HistoryEntry, number>;
+
   constructor() {
-    super('budget-app');
+    // One database per budget; see budgets.ts.
+    super(dbName(OPEN_BUDGET_ID));
     this.version(1).stores({
       accounts: 'id, sortOrder',
       groups: 'id, sortOrder',
@@ -21,6 +27,7 @@ class BudgetDB extends Dexie {
       assignments: 'id, month, categoryId',
     });
     this.version(2).stores({ meta: 'key' });
+    this.version(3).stores({ history: '++seq, state' });
   }
 }
 

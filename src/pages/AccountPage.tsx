@@ -520,7 +520,7 @@ function AccountSettings({ account, onClose }: { account: Account; onClose: () =
           <button
             className="btn primary"
             onClick={async () => {
-              await updateAccount(account.id, { name: name.trim() || account.name, note });
+              await updateAccount(account.id, { name: name.trim() || account.name, note: note || undefined });
               onClose();
             }}
           >

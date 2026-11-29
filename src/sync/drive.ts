@@ -1,15 +1,15 @@
+import { DEFAULT_ID, DEFAULT_NAME, OPEN_BUDGET_ID, driveFileName, idFromDriveFileName, listBudgets } from '../budgets';
 import { GOOGLE_CLIENT_ID } from '../config';
 import type { Envelope } from './crypto';
 
 /**
- * Minimal Google Drive client for one file in the hidden per-app folder ("appDataFolder").
+ * Minimal Google Drive client for the hidden per-app folder ("appDataFolder"), one file per budget.
  * The drive.appdata scope can't see or touch any of the user's other Drive files.
  * Sign-in uses Google Identity Services' token flow: short-lived (1 hour) access tokens,
  * no client secret, nothing stored server-side.
  */
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
-const FILE_NAME = 'budget-sync.json';
 const TOKEN_KEY = 'budget.gdriveToken';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -125,11 +125,32 @@ async function api(token: string, url: string, init: RequestInit = {}): Promise<
   return r;
 }
 
+/** The open budget's file. */
 export async function findFile(token: string): Promise<RemoteMeta | null> {
-  const q = encodeURIComponent(`name='${FILE_NAME}' and trashed=false`);
+  const q = encodeURIComponent(`name='${driveFileName(OPEN_BUDGET_ID)}' and trashed=false`);
   const r = await api(token, `${API}?spaces=appDataFolder&q=${q}&fields=files(id,version)&orderBy=modifiedTime desc&pageSize=1`);
   const j = (await r.json()) as { files?: RemoteMeta[] };
   return j.files?.[0] ?? null;
+}
+
+export interface DriveBudget {
+  id: string;
+  name: string;
+  modified: string;
+}
+
+/** Every budget that has a synced copy in Drive. */
+export async function listBudgetFiles(token: string): Promise<DriveBudget[]> {
+  const q = encodeURIComponent('trashed=false');
+  const r = await api(token, `${API}?spaces=appDataFolder&q=${q}&fields=files(name,description,modifiedTime)&orderBy=modifiedTime desc&pageSize=100`);
+  const j = (await r.json()) as { files?: { name: string; description?: string; modifiedTime: string }[] };
+  const out = new Map<string, DriveBudget>();
+  for (const f of j.files ?? []) {
+    const id = idFromDriveFileName(f.name);
+    // Newest first, so keep the first one seen for each budget.
+    if (id && !out.has(id)) out.set(id, { id, name: f.description || (id === DEFAULT_ID ? DEFAULT_NAME : 'Unnamed budget'), modified: f.modifiedTime });
+  }
+  return [...out.values()];
 }
 
 export async function getMeta(token: string, id: string): Promise<RemoteMeta> {
@@ -142,7 +163,9 @@ export async function download(token: string, id: string): Promise<Envelope> {
 
 export async function createFile(token: string, content: Envelope): Promise<RemoteMeta> {
   const boundary = `budget${crypto.getRandomValues(new Uint32Array(2)).join('')}`;
-  const meta = { name: FILE_NAME, parents: ['appDataFolder'], mimeType: 'application/json' };
+  const budgetName = listBudgets().find((b) => b.id === OPEN_BUDGET_ID)?.name;
+  // The description holds the budget's name (not encrypted), so other devices can list it.
+  const meta = { name: driveFileName(OPEN_BUDGET_ID), description: budgetName, parents: ['appDataFolder'], mimeType: 'application/json' };
   const body =
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n` +
     `--${boundary}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(content)}\r\n--${boundary}--`;

@@ -98,14 +98,14 @@ export function CategoryInspector({
 
       <MoveMoney data={data} cat={cat} month={month} available={cm.available} />
 
-      <TargetEditor cat={cat} statusLabel={ts?.label} />
+      <TargetEditor key={JSON.stringify(cat.target ?? null)} cat={cat} statusLabel={ts?.label} />
 
       <div className="card stack">
         <h3>Details</h3>
         {!isPayment && (
           <label>
             Name
-            <input defaultValue={cat.name} onBlur={(e) => e.target.value.trim() && e.target.value !== cat.name && updateCategory(cat.id, { name: e.target.value.trim() })} />
+            <input key={cat.name} defaultValue={cat.name} onBlur={(e) => e.target.value.trim() && e.target.value !== cat.name && updateCategory(cat.id, { name: e.target.value.trim() })} />
           </label>
         )}
         {!isPayment && (
@@ -124,7 +124,7 @@ export function CategoryInspector({
         )}
         <label>
           Note
-          <textarea rows={2} defaultValue={cat.note ?? ''} onBlur={(e) => e.target.value !== (cat.note ?? '') && updateCategory(cat.id, { note: e.target.value })} />
+          <textarea key={cat.note ?? ''} rows={2} defaultValue={cat.note ?? ''} onBlur={(e) => e.target.value !== (cat.note ?? '') && updateCategory(cat.id, { note: e.target.value })} />
         </label>
         <div className="row">
           <button className="btn small" onClick={() => moveCategory(cat.id, -1)}>

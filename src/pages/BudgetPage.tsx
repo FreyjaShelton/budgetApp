@@ -1,9 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { addCategory, addGroup, assignMany, deleteGroup, moveGroup, renameGroup, setAssigned } from '../actions';
+import { askText } from '../components/AskText';
 import { ActivityModal } from '../components/ActivityModal';
 import { CategoryInspector } from '../components/CategoryInspector';
-import { Money, MoneyInput } from '../components/common';
+import { Modal, Money, MoneyInput, useStackedBudget } from '../components/common';
 import { categoryBar, type SegmentKind } from '../lib/bars';
 import { assignedHistory, computeBudget, isAboveTarget, emptyCategoryMonth, targetStatus, uncategorized, type CategoryMonth, type MonthSummary } from '../lib/budget';
 import { formatMoney } from '../lib/money';
@@ -28,6 +29,8 @@ export function BudgetPage({ data }: { data: BudgetData }) {
   const [showHidden, setShowHidden] = useState(false);
   /** Category whose Activity transactions are shown in a pop-up. */
   const [activityFor, setActivityFor] = useState<string | null>(null);
+  /** On phones, tablets and narrow windows, category details open in a pop-up instead of the side panel. */
+  const isStacked = useStackedBudget();
   const setMonth = (m: MonthKey) => {
     setMonthState(m);
     try {
@@ -64,6 +67,20 @@ export function BudgetPage({ data }: { data: BudgetData }) {
     assignMany(month, next);
   };
 
+  const inspector = selectedCat && (
+    <CategoryInspector
+      key={selectedCat.id}
+      data={data}
+      cat={selectedCat}
+      month={month}
+      cm={cm(selectedCat.id)}
+      prev={prevSummary?.categories.get(selectedCat.id)}
+      allMonths={months}
+      onClose={() => setSelected(null)}
+      onShowActivity={() => setActivityFor(selectedCat.id)}
+    />
+  );
+
   const rtaClass = summary.readyToAssign > 0 ? 'positive' : summary.readyToAssign < 0 ? 'negative' : 'zero';
 
   return (
@@ -96,9 +113,9 @@ export function BudgetPage({ data }: { data: BudgetData }) {
           </button>
           <button
             className="btn"
-            onClick={() => {
-              const name = prompt('New category group name');
-              if (name?.trim()) addGroup(name.trim());
+            onClick={async () => {
+              const name = await askText({ title: 'New category group', label: 'Name', submitLabel: 'Add group' });
+              if (name) addGroup(name);
             }}
           >
             + Group
@@ -166,7 +183,8 @@ export function BudgetPage({ data }: { data: BudgetData }) {
                           assignedIn={assignedHistory(months, c.id)}
                           selected={selected === c.id}
                           onSelect={() => setSelected(selected === c.id ? null : c.id)}
-                          onFocusAssigned={() => setSelected(c.id)}
+                          // Not with the pop-up layout: it would cover the box being typed in.
+                          onFocusAssigned={() => !isStacked && setSelected(c.id)}
                           onShowActivity={() => setActivityFor(c.id)}
                         />
                       ))}
@@ -181,24 +199,15 @@ export function BudgetPage({ data }: { data: BudgetData }) {
           </label>
         </div>
 
-        <aside className="inspector">
-          {selectedCat ? (
-            <CategoryInspector
-              key={selectedCat.id}
-              data={data}
-              cat={selectedCat}
-              month={month}
-              cm={cm(selectedCat.id)}
-              prev={prevSummary?.categories.get(selectedCat.id)}
-              allMonths={months}
-              onClose={() => setSelected(null)}
-              onShowActivity={() => setActivityFor(selectedCat.id)}
-            />
-          ) : (
-            <MonthOverview summary={summary} />
-          )}
-        </aside>
+        <aside className="inspector">{inspector && !isStacked ? inspector : <MonthOverview summary={summary} />}</aside>
       </div>
+
+      {/* Comes before the activity pop-up so that one opens on top of this one. */}
+      {selectedCat && isStacked && (
+        <Modal title={selectedCat.name} onClose={() => setSelected(null)}>
+          <div className="inspector in-modal">{inspector}</div>
+        </Modal>
+      )}
 
       {activityFor && data.categories.some((c) => c.id === activityFor) && (
         <ActivityModal
@@ -243,9 +252,9 @@ function GroupRows({
                 <button
                   className="icon-btn"
                   title="Add category"
-                  onClick={() => {
-                    const n = prompt(`New category in ${name}`);
-                    if (n?.trim()) onAdd(n.trim());
+                  onClick={async () => {
+                    const n = await askText({ title: `New category in ${name}`, label: 'Name', submitLabel: 'Add category' });
+                    if (n) onAdd(n);
                   }}
                 >
                   +
@@ -253,9 +262,9 @@ function GroupRows({
                 <button
                   className="icon-btn"
                   title="Rename group"
-                  onClick={() => {
-                    const n = prompt('Rename group', name);
-                    if (n?.trim()) onRename(n.trim());
+                  onClick={async () => {
+                    const n = await askText({ title: 'Rename group', label: 'Name', initial: name, submitLabel: 'Rename' });
+                    if (n) onRename(n);
                   }}
                 >
                   ✎

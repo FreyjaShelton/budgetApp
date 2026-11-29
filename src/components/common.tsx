@@ -18,6 +18,20 @@ export function Money({ cents, colored = false }: { cents: Cents; colored?: bool
   return <span className={cls}>{formatMoney(cents)}</span>;
 }
 
+/** True when the Plan page has no room for a side panel. Matches the `.budget-layout` breakpoint in styles.css. */
+export function useStackedBudget() {
+  const query = '(max-width: 1100px)';
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const update = () => setMatches(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+  return matches;
+}
+
 export function Modal({
   title,
   onClose,

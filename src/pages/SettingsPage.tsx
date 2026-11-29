@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { CATEGORY_TEMPLATES, applyTemplate, clearAll, exportAll, replaceAll } from '../actions';
+import { useBudgets } from '../budgets';
+import { BudgetsCard } from '../components/BudgetsCard';
 import { downloadFile } from '../components/common';
 import { StorageCard, SyncCard } from '../components/SyncCard';
 import { sampleData } from '../lib/sample';
@@ -10,15 +12,19 @@ export function SettingsPage({ data }: { data: BudgetData }) {
   const [msg, setMsg] = useState('');
   const [template, setTemplate] = useState(Object.keys(CATEGORY_TEMPLATES)[0]);
 
+  const budgetName = useBudgets().open.name;
+  /** The budget's name, made safe for a file name. */
+  const fileSlug = budgetName.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || 'budget';
+
   const backup = async () => {
-    downloadFile(`budget-backup-${today()}.json`, JSON.stringify(await exportAll(), null, 2));
+    downloadFile(`budget-backup-${fileSlug}-${today()}.json`, JSON.stringify(await exportAll(), null, 2));
     setMsg('Backup downloaded.');
   };
 
   const restore = async (file: File) => {
     try {
       const parsed = JSON.parse(await file.text());
-      if (!confirm('Replace ALL current data with this backup?')) return;
+      if (!confirm(`Replace ALL data in "${budgetName}" with this backup?`)) return;
       await replaceAll(parsed);
       setMsg('Backup restored.');
     } catch (e) {
@@ -46,7 +52,7 @@ export function SettingsPage({ data }: { data: BudgetData }) {
           ].join(','),
         ),
     ];
-    downloadFile(`transactions-${today()}.csv`, lines.join('\n'), 'text/csv');
+    downloadFile(`transactions-${fileSlug}-${today()}.csv`, lines.join('\n'), 'text/csv');
   };
 
   return (
@@ -56,6 +62,7 @@ export function SettingsPage({ data }: { data: BudgetData }) {
       </div>
       <div className="stack" style={{ maxWidth: 720 }}>
         {msg && <div className="banner warn">{msg}</div>}
+        <BudgetsCard />
         <SyncCard />
         <StorageCard />
         <div className="card stack">
@@ -104,8 +111,8 @@ export function SettingsPage({ data }: { data: BudgetData }) {
             <button
               className="btn"
               onClick={async () => {
-                if (confirm('Replace all data with the sample budget? If sync is on, this replaces it on your other devices too.')) {
-                  await replaceAll(sampleData());
+                if (confirm(`Replace all data in "${budgetName}" with the sample budget? If sync is on, this replaces it on your other devices too.`)) {
+                  await replaceAll(sampleData(), 'Loaded sample data');
                   setMsg('Sample data loaded.');
                 }
               }}
@@ -115,7 +122,7 @@ export function SettingsPage({ data }: { data: BudgetData }) {
             <button
               className="btn danger"
               onClick={async () => {
-                if (confirm('Delete ALL accounts, categories, and transactions? If sync is on, this also deletes them on your other devices. Download a backup first if you might want them.')) {
+                if (confirm(`Delete ALL accounts, categories, and transactions in "${budgetName}"? If sync is on, this also deletes them on your other devices. Download a backup first if you might want them.`)) {
                   await clearAll();
                   setMsg('All data deleted.');
                 }

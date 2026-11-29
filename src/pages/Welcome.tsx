@@ -6,6 +6,21 @@ import { sampleData } from '../lib/sample';
 export function Welcome() {
   const [template, setTemplate] = useState(Object.keys(CATEGORY_TEMPLATES)[0]);
   const [addingAccount, setAddingAccount] = useState(false);
+  const [restoreError, setRestoreError] = useState('');
+
+  // No "replace everything?" prompt here: this page only shows when there are no accounts or categories.
+  const restore = async (input: HTMLInputElement) => {
+    const file = input.files?.[0];
+    if (!file) return;
+    // Cleared so that picking the same file again after an error still does something.
+    input.value = '';
+    setRestoreError('');
+    try {
+      await replaceAll(JSON.parse(await file.text()));
+    } catch (e) {
+      setRestoreError(`Couldn't restore: ${(e as Error).message}`);
+    }
+  };
 
   return (
     <div className="page">
@@ -16,7 +31,7 @@ export function Welcome() {
           copy.
         </p>
         <div className="card stack">
-          <h2>1. Pick starting categories</h2>
+          <h2>Pick starting categories</h2>
           <div className="row">
             <select value={template} onChange={(e) => setTemplate(e.target.value)}>
               {Object.keys(CATEGORY_TEMPLATES).map((t) => (
@@ -37,7 +52,7 @@ export function Welcome() {
           </div>
         </div>
         <div className="card stack">
-          <h2>…or add an account first</h2>
+          <h2>Or add an account first</h2>
           <div>
             <button className="btn" onClick={() => setAddingAccount(true)}>
               + Add account
@@ -45,12 +60,29 @@ export function Welcome() {
           </div>
         </div>
         <div className="card stack">
+          <h2>Or restore from a backup</h2>
+          <p className="muted" style={{ margin: 0 }}>
+            Pick a backup file (.json) that you downloaded from Settings.
+          </p>
+          <div>
+            <label className="btn" style={{ display: 'inline-flex', color: 'var(--text)' }}>
+              Restore from backup
+              <input type="file" accept=".json" hidden onChange={(e) => restore(e.target)} />
+            </label>
+          </div>
+          {restoreError && (
+            <div className="error" role="alert">
+              {restoreError}
+            </div>
+          )}
+        </div>
+        <div className="card stack">
           <h2>Just exploring?</h2>
           <p className="muted" style={{ margin: 0 }}>
             Load three months of demo data. Clear it later in Settings.
           </p>
           <div>
-            <button className="btn" onClick={() => replaceAll(sampleData())}>
+            <button className="btn" onClick={() => replaceAll(sampleData(), 'Loaded sample data')}>
               Load sample budget
             </button>
           </div>

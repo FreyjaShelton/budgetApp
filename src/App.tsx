@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { AskTextHost } from './components/AskText';
+import { BudgetSwitcher } from './components/BudgetSwitcher';
 import { AddAccountModal } from './components/AddAccountModal';
 import { Money } from './components/common';
 import { PersistBanner } from './components/PersistBanner';
 import { SyncChip } from './components/SyncChip';
+import { UndoRedo } from './components/UndoRedo';
 import { syncEngine } from './sync/engine';
 import { useBudgetData } from './db';
 import { accountBalances } from './lib/budget';
 import { AccountPage } from './pages/AccountPage';
 import { BudgetPage } from './pages/BudgetPage';
+import { ChangelogPage } from './pages/ChangelogPage';
 import { LoanPage } from './pages/LoanPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -19,6 +23,7 @@ export default function App() {
   return (
     <HashRouter>
       <Shell />
+      <AskTextHost />
     </HashRouter>
   );
 }
@@ -51,17 +56,22 @@ function Shell() {
       <Sidebar data={data} open={menuOpen} />
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} />}
       <main className="main" ref={mainRef}>
-        <button className="btn ghost menu-toggle" style={{ margin: '10px 12px 0' }} onClick={() => setMenuOpen(true)}>
-          ☰ Menu
-        </button>
+        <div className="topbar">
+          <button className="btn ghost menu-toggle" onClick={() => setMenuOpen(true)}>
+            ☰ Menu
+          </button>
+          <span className="spacer" />
+          <UndoRedo />
+        </div>
         <PersistBanner hasData={!isEmpty} />
-        {isEmpty && location.pathname !== '/settings' ? (
+        {isEmpty && !['/settings', '/changelog'].includes(location.pathname) ? (
           <Welcome />
         ) : (
           <Routes>
             <Route path="/" element={<BudgetPage data={data} />} />
             <Route path="/accounts" element={<AccountPage data={data} />} />
             <Route path="/accounts/:id" element={<AccountPage data={data} />} />
+            <Route path="/changelog" element={<ChangelogPage />} />
             <Route path="/reports" element={<ReportsPage data={data} />} />
             <Route path="/loan" element={<LoanPage data={data} />} />
             <Route path="/settings" element={<SettingsPage data={data} />} />
@@ -86,9 +96,13 @@ function Sidebar({ data, open }: { data: BudgetData; open: boolean }) {
   return (
     <nav className={`sidebar${open ? ' open' : ''}`}>
       <div className="brand">◆ Budget</div>
+      <BudgetSwitcher />
       <SyncChip />
       <NavLink to="/" end className="nav">
         ▦ Plan
+      </NavLink>
+      <NavLink to="/changelog" className="nav">
+        ↺ Changelog
       </NavLink>
       <NavLink to="/reports" className="nav">
         ◔ Reflect
