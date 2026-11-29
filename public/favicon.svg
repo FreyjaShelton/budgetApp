@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4.5 1.5 62 62">
+  <!-- Side view of a butterfly, in the colors of the Plan page's progress bars. -->
+  <!-- upper wing: blue -->
+  <path d="M26 41C28 22 41 7 62 3C60 25 47 40 26 41Z" fill="#74b0f7"/>
+  <!-- lower wing: teal -->
+  <path d="M32 47C44 45 54 50 58 61C44 63 35 58 32 47Z" fill="#22b597"/>
+  <!-- body: yellow, a little darker than in dark mode so it shows on light tabs -->
+  <path d="M13 34C14 43 19 51 27 56" fill="none" stroke="#f2bf16" stroke-width="8" stroke-linecap="round"/>
+</svg>
