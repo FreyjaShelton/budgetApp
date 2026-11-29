@@ -95,7 +95,10 @@ function Sidebar({ data, open }: { data: BudgetData; open: boolean }) {
 
   return (
     <nav className={`sidebar${open ? ' open' : ''}`}>
-      <div className="brand">◆ Budget</div>
+      <div className="brand">
+        <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={24} height={24} />
+        Nectar
+      </div>
       <BudgetSwitcher />
       <SyncChip />
       <NavLink to="/" end className="nav">

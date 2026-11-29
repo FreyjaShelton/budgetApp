@@ -1,4 +1,4 @@
-# budgetApp
+# Nectar
 
 A personal zero-based budgeting app meant to replace YNAB. It runs entirely in the browser: your data is stored locally in IndexedDB, and there's no server or account.
 
