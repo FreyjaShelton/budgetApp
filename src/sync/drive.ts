@@ -5,12 +5,12 @@ import type { Envelope } from './crypto';
 /**
  * Minimal Google Drive client for the hidden per-app folder ("appDataFolder"), one file per budget.
  * The drive.appdata scope can't see or touch any of the user's other Drive files.
- * Sign-in uses Google Identity Services' token flow: short-lived (1 hour) access tokens,
- * no client secret, nothing stored server-side.
+ * Sign-in uses Google Identity Services' code flow. The server (worker/auth.ts) keeps the
+ * long-lived refresh token in an HttpOnly cookie and hands out short-lived (1 hour) access tokens,
+ * which are only held in memory here. Drive requests go straight from the browser to Google.
  */
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
-const TOKEN_KEY = 'budget.gdriveToken';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 
@@ -22,9 +22,8 @@ export interface RemoteMeta {
   version: string;
 }
 
-interface TokenResponse {
-  access_token: string;
-  expires_in: number | string;
+interface CodeResponse {
+  code?: string;
   error?: string;
   error_description?: string;
 }
@@ -34,12 +33,13 @@ declare global {
     google?: {
       accounts: {
         oauth2: {
-          initTokenClient(config: {
+          initCodeClient(config: {
             client_id: string;
             scope: string;
-            callback: (resp: TokenResponse) => void;
+            ux_mode: 'popup';
+            callback: (resp: CodeResponse) => void;
             error_callback?: (err: { type: string; message?: string }) => void;
-          }): { requestAccessToken(overrides?: { prompt?: string }): void };
+          }): { requestCode(): void };
         };
       };
     };
@@ -65,40 +65,82 @@ export function preloadGoogle(): Promise<void> {
   return gis;
 }
 
-/** A still-valid access token from earlier in this browser session, if any. */
-export function currentToken(): string | null {
-  try {
-    const t = JSON.parse(sessionStorage.getItem(TOKEN_KEY) ?? 'null');
-    if (t && t.exp > Date.now() + 60_000) return t.token;
-  } catch {
-    /* storage unavailable */
-  }
-  return null;
+let cached: { token: string; exp: number } | null = null;
+let refreshing: Promise<string | null> | null = null;
+/** Bumped on sign-in and sign-out, so a slower renewal started earlier can't undo them. */
+let generation = 0;
+
+interface AuthReply {
+  access_token?: string;
+  expires_in?: number;
+  error?: string;
 }
 
-export function clearToken() {
+async function authRequest(path: 'exchange' | 'token' | 'signout', body?: object): Promise<{ status: number; data: AuthReply }> {
   try {
-    sessionStorage.removeItem(TOKEN_KEY);
+    const r = await fetch(`/api/auth/${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XmlHttpRequest' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    // Not JSON means something else answered, e.g. a login page in front of the site.
+    return { status: r.status, data: (await r.json()) as AuthReply };
   } catch {
-    /* ignore */
+    throw new Error("Couldn't reach the sign-in service. Check your connection, or reload the page.");
   }
+}
+
+function remember(data: AuthReply): string {
+  cached = { token: data.access_token!, exp: Date.now() + Number(data.expires_in) * 1000 };
+  return cached.token;
+}
+
+async function renew(): Promise<string | null> {
+  const started = generation;
+  const { status, data } = await authRequest('token');
+  if (started !== generation) return cached?.token ?? null;
+  if (status === 401) return null;
+  if (status !== 200 || !data.access_token) throw new Error(data.error || `Google sign-in error ${status}.`);
+  return remember(data);
+}
+
+/**
+ * A valid access token, renewed without a popup if needed. null means the user has to sign in;
+ * throws if that couldn't be determined (e.g. offline).
+ */
+export function getToken(): Promise<string | null> {
+  if (cached && cached.exp > Date.now() + 60_000) return Promise.resolve(cached.token);
+  refreshing ??= renew().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+/** Forget the access token (e.g. Drive rejected it). The next getToken() fetches a new one. */
+export function clearToken() {
+  cached = null;
+}
+
+/** Forget this browser's Google sign-in. */
+export async function signOut(): Promise<void> {
+  generation++;
+  refreshing = null;
+  clearToken();
+  const { status, data } = await authRequest('signout');
+  if (status !== 200) throw new Error(data.error || `Google sign-out error ${status}.`);
 }
 
 /** Opens Google's consent popup. Must be called from a click handler. */
 export async function signIn(): Promise<string> {
   await preloadGoogle();
-  return new Promise((resolve, reject) => {
-    const client = window.google!.accounts.oauth2.initTokenClient({
+  const code = await new Promise<string>((resolve, reject) => {
+    const client = window.google!.accounts.oauth2.initCodeClient({
       client_id: GOOGLE_CLIENT_ID,
       scope: SCOPE,
+      ux_mode: 'popup',
       callback: (resp) => {
-        if (resp.error) return reject(new Error(resp.error_description || resp.error));
-        try {
-          sessionStorage.setItem(TOKEN_KEY, JSON.stringify({ token: resp.access_token, exp: Date.now() + Number(resp.expires_in) * 1000 }));
-        } catch {
-          /* token just won't survive a reload */
-        }
-        resolve(resp.access_token);
+        if (resp.error || !resp.code) return reject(new Error(resp.error_description || resp.error || 'Google sign-in failed.'));
+        resolve(resp.code);
       },
       error_callback: (err) =>
         reject(
@@ -111,8 +153,13 @@ export async function signIn(): Promise<string> {
           ),
         ),
     });
-    client.requestAccessToken({ prompt: '' });
+    client.requestCode();
   });
+  const { status, data } = await authRequest('exchange', { code });
+  if (status !== 200 || !data.access_token) throw new Error(data.error || `Google sign-in error ${status}.`);
+  generation++;
+  refreshing = null;
+  return remember(data);
 }
 
 async function api(token: string, url: string, init: RequestInit = {}): Promise<Response> {

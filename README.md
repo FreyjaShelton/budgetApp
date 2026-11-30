@@ -1,6 +1,6 @@
 # Nectar
 
-A personal zero-based budgeting app meant to replace YNAB. It runs entirely in the browser: your data is stored locally in IndexedDB, and there's no server or account.
+A personal zero-based budgeting app meant to replace YNAB. The app runs in the browser and your data is stored locally in IndexedDB, with no account. The only server code is a small Worker that keeps you signed in to Google for the optional Drive sync; budget data never passes through it.
 
 ## Running it
 
@@ -8,7 +8,7 @@ A personal zero-based budgeting app meant to replace YNAB. It runs entirely in t
 npm install
 npm run dev      # http://localhost:5173
 npm test         # unit tests for the budget engine, importers, loan math
-npm run build    # static site in dist/ (open from any static host)
+npm run build    # site in dist/ (any static host works, but Drive sync needs the Worker)
 ```
 
 ## Features
@@ -29,7 +29,7 @@ npm run build    # static site in dist/ (open from any static host)
 | Undo, redo & changelog | Undo/Redo buttons on every screen (also Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl+Y). The **Changelog** tab lists each change. History stays on the device: it isn't synced or backed up. Changes arriving through sync are listed but can't be undone. |
 | Multiple budgets | Switch from the sidebar; add, rename and delete in Settings. Each budget has its own data, changelog, backups, sync file and passphrase. |
 | Backup | JSON backup & restore, CSV export of transactions. |
-| Cross-device sync | Settings → Sync with Google Drive. Data is encrypted in the browser with a passphrase (PBKDF2 + AES-GCM) and stored in Drive's hidden app folder (`drive.appdata` scope only). Edits from different devices merge record by record. | To get another budget onto a second device, use Settings → Add a budget from Google Drive. Budget names are stored unencrypted in Drive so they can be listed.
+| Cross-device sync | Settings → Sync with Google Drive. Data is encrypted in the browser with a passphrase (PBKDF2 + AES-GCM) and stored in Drive's hidden app folder (`drive.appdata` scope only). Edits from different devices merge record by record. You stay signed in to Google across tabs and browser restarts. "Stop syncing here" also signs that browser out. | To get another budget onto a second device, use Settings → Add a budget from Google Drive. Budget names are stored unencrypted in Drive so they can be listed.
 
 Not built (yet): automatic bank sync, sharing, receipt photos, scheduled/recurring transactions.
 
@@ -43,6 +43,7 @@ Not built (yet): automatic bank sync, sharing, receipt photos, scheduled/recurri
 - `src/budgets.ts`: the list of budgets. Each has its own IndexedDB database and Drive file; switching reloads the page. The first budget keeps the original names (`budget-app`, `budget-sync.json`).
 - `src/db.ts`: Dexie (IndexedDB) schema and the live data hook.
 - `src/sync/`: encryption (`crypto.ts`), three-way merge (`merge.ts`), Drive client (`drive.ts`), sync loop (`engine.ts`).
+- `worker/`: Google sign-in endpoints under `/api/auth/` (`auth.ts`). Tests: `auth.test.ts`. `vite.config.ts` serves the same code during `npm run dev`.
 - `src/pages/*`, `src/components/*`: React UI.
 
 Money is stored as integer cents everywhere.
@@ -51,7 +52,7 @@ Money is stored as integer cents everywhere.
 
 ## Deployment
 
-Hosted on Cloudflare Workers (static assets, see `wrangler.jsonc`), which builds from this
+Hosted on Cloudflare Workers (static assets plus the sign-in Worker, see `wrangler.jsonc`), which builds from this
 repo on every push to `main`: build command `npm run build`, deploy command
 `npx wrangler deploy`, Node version from `.node-version`. Cloudflare Access restricts the
 site to the owner's email.
@@ -62,3 +63,25 @@ variable (Settings, then Build, then Variables and secrets), since Vite reads it
 The client ID is not a secret (it ships in the built page); Google restricts where it works through
 the client's authorized JavaScript origins, which are the workers.dev URL and
 `http://localhost:5173`. Add any new domain there too.
+
+### Staying signed in
+
+The app uses Google's authorization code flow (popup mode). The Worker stores the refresh token in
+an encrypted, `HttpOnly`, `SameSite=Strict` cookie and gives the page one-hour access tokens, held in
+memory only. It needs these runtime secrets:
+
+| Name | Value |
+| --- | --- |
+| `GOOGLE_CLIENT_ID` | Same value as `VITE_GOOGLE_CLIENT_ID` |
+| `GOOGLE_CLIENT_SECRET` | The OAuth client's secret |
+| `COOKIE_SECRET` | Random string, 32+ characters. Changing it signs every browser out. |
+
+On Cloudflare, add them under the Worker's **Settings, Variables and Secrets** as type **Secret**.
+This is separate from the build variables. Locally, add `GOOGLE_CLIENT_SECRET` and `COOKIE_SECRET`
+to `.env` (the client ID is taken from `VITE_GOOGLE_CLIENT_ID`) and restart the dev server. Never
+give a secret a `VITE_` prefix: that would put it in the page.
+
+In Google Cloud Console, set the consent screen's publishing status to **In production**: in
+"Testing", refresh tokens for Drive access expire after 7 days. `npm run preview` doesn't serve the
+sign-in endpoints.
+

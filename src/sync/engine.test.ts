@@ -8,8 +8,8 @@ const remote = vi.hoisted(() => ({ file: null as null | { id: string; version: n
 vi.mock('./drive', () => ({
   AuthError: class extends Error {},
   preloadGoogle: async () => {},
-  currentToken: () => 'token',
-  clearToken: () => {},
+  getToken: async () => 'token',
+  signOut: async () => {},
   signIn: async () => 'token',
   findFile: async () => (remote.file ? { id: remote.file.id, version: String(remote.file.version) } : null),
   getMeta: async () => ({ id: remote.file!.id, version: String(remote.file!.version) }),

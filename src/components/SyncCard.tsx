@@ -133,7 +133,8 @@ export function SyncCard() {
             <button
               className="btn"
               onClick={() => {
-                if (confirm('Stop syncing on this device? Your data stays here and in Google Drive.')) syncEngine.disconnect();
+                if (confirm('Stop syncing on this device? Your data stays here and in Google Drive. This also signs this browser out of Google.'))
+                  run(() => syncEngine.disconnect());
               }}
             >
               Stop syncing here
@@ -155,7 +156,7 @@ export function SyncCard() {
             </button>
           </div>
           <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-            Google sign-in lasts about an hour per visit. When it expires, use the ☁ button in the sidebar to continue syncing.
+            You stay signed in to Google on this browser, even after closing it. If Google ends the sign-in, use the ☁ button in the sidebar to continue syncing.
           </p>
         </>
       )}

@@ -94,20 +94,20 @@ class SyncEngine {
     const [config, base] = await Promise.all([db.meta.get('config'), db.meta.get('base')]);
     if (!config) return this.set({ status: 'off' });
     drive.preloadGoogle().catch(() => {});
-    this.set({ status: drive.currentToken() ? 'idle' : 'needsAuth', lastSyncAt: (base as SyncBase | undefined)?.lastSyncAt });
-    if (drive.currentToken()) this.syncNow();
+    this.set({ status: 'idle', lastSyncAt: (base as SyncBase | undefined)?.lastSyncAt });
+    await this.syncNow();
   }
 
   /** Call after any local data change; syncs a few seconds after edits settle. */
   notifyLocalChange() {
-    if (this.state.status === 'off' || this.state.status === 'loading' || !drive.currentToken()) return;
+    if (this.state.status === 'off' || this.state.status === 'loading' || this.state.status === 'needsAuth') return;
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.syncNow(), 3000);
   }
 
-  /** Sync if signed in (no popup). Used on app focus. */
+  /** Sync without a popup. Used on app focus. */
   syncIfReady() {
-    if (this.state.status !== 'off' && this.state.status !== 'loading' && drive.currentToken()) this.syncNow();
+    if (this.state.status !== 'off' && this.state.status !== 'loading') this.syncNow();
   }
 
   /** From a click: sign in again if needed, then sync. */
@@ -127,12 +127,12 @@ class SyncEngine {
     }
     const config = (await db.meta.get('config')) as SyncConfig | undefined;
     if (!config) return this.set({ status: 'off' });
-    const token = drive.currentToken();
-    if (!token) return this.set({ status: 'needsAuth' });
 
     this.running = true;
     this.set({ status: 'syncing', error: undefined });
     try {
+      const token = await drive.getToken();
+      if (!token) return this.set({ status: 'needsAuth' });
       for (let attempt = 0; attempt < 4; attempt++) {
         const base = (await db.meta.get('base')) as SyncBase | undefined;
         const local = await readSnapshot();
@@ -234,13 +234,13 @@ class SyncEngine {
   /** Stop syncing on this device. Local data and the Drive copy are both kept. */
   async disconnect() {
     await db.meta.bulkDelete(['config', 'base']);
-    drive.clearToken();
     this.set({ status: 'off', lastSyncAt: undefined, error: undefined });
+    await drive.signOut();
   }
 
   /** Delete the encrypted file from Drive (e.g. forgotten passphrase), then stop syncing here. */
   async deleteRemote() {
-    const token = drive.currentToken() ?? (await drive.signIn());
+    const token = (await drive.getToken()) ?? (await drive.signIn());
     const meta = await drive.findFile(token);
     if (meta) await drive.deleteFile(token, meta.id);
     await this.disconnect();

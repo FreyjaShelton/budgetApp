@@ -45,7 +45,7 @@ export function BudgetsCard() {
   const findInDrive = async () => {
     setBusy(true);
     await run(async () => {
-      const token = drive.currentToken() ?? (await drive.signIn());
+      const token = (await drive.getToken()) ?? (await drive.signIn());
       const here = new Set(listBudgets().map((b) => b.id));
       setFound((await drive.listBudgetFiles(token)).filter((b) => !here.has(b.id)));
     });
