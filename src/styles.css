@@ -220,7 +220,7 @@ table.grid tr.cat:hover td.assigned input, table.grid td.assigned input:focus { 
 /* Inside the category pop-up, which already shows the category name and a close button. */
 .inspector.in-modal { position: static; }
 .inspector.in-modal > .card:first-child > .row:first-child { display: none; }
-.inspector .stat { display: flex; justify-content: space-between; padding: 3px 0; }
+.card .stat { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
 .inspector .stat.total { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 8px; font-weight: 600; }
 
 .banner { padding: 10px 14px; border-radius: var(--radius); margin-bottom: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
