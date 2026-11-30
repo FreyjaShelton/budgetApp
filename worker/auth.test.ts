@@ -97,6 +97,10 @@ describe('sign-in endpoints', () => {
 
   it('signs out by clearing the cookie, and reports missing server setup', async () => {
     expect((await handleAuth(post('signout'), ENV)).headers.get('Set-Cookie')).toContain('Max-Age=0');
-    expect((await handleAuth(post('token'), {})).status).toBe(500);
+    const unset = await handleAuth(post('token'), { GOOGLE_CLIENT_ID: 'id', COOKIE_SECRET: 'too-short' });
+    expect(unset.status).toBe(500);
+    expect(await unset.json()).toEqual({
+      error: "Google sign-in isn't set up on the server: GOOGLE_CLIENT_SECRET is missing, COOKIE_SECRET is shorter than 32 characters. See the README.",
+    });
   });
 });

@@ -144,7 +144,11 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
 
   const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, COOKIE_SECRET } = env;
   if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET || !COOKIE_SECRET || COOKIE_SECRET.length < 32) {
-    return reply(500, { error: "Google sign-in isn't set up on the server. See the README." });
+    // Names only, never values, so a misconfigured deployment can be fixed without guessing.
+    const problems = Object.entries({ GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, COOKIE_SECRET }).flatMap(([name, value]) =>
+      !value ? [`${name} is missing`] : name === 'COOKIE_SECRET' && value.length < 32 ? [`${name} is shorter than 32 characters`] : [],
+    );
+    return reply(500, { error: `Google sign-in isn't set up on the server: ${problems.join(', ')}. See the README.` });
   }
   const full: Env = { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, COOKIE_SECRET };
   try {
