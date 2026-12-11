@@ -249,8 +249,10 @@ table.register .num-input { text-align: right; }
 .row-actions { white-space: nowrap; }
 .row-actions .icon-btn { font-size: 15px; padding: 2px 5px; }
 .row-actions .icon-btn.save { color: var(--accent); font-weight: 700; }
-.row-actions .icon-btn.edit { opacity: 0; }
-tr.txn:hover .row-actions .icon-btn.edit, .row-actions .icon-btn.edit:focus-visible { opacity: 1; }
+.row-actions .icon-btn.edit, .row-actions .icon-btn.delete { opacity: 0; }
+tr.txn:hover .row-actions .icon-btn, .row-actions .icon-btn:focus-visible { opacity: 1; }
+.row-actions .icon-btn.delete:hover { color: var(--neg); }
+.row-actions .icon-btn svg { vertical-align: -2px; }
 .register-toolbar { margin-bottom: 12px; }
 .register-search { width: 240px; }
 .cleared-btn {

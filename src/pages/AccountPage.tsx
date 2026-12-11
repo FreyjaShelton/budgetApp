@@ -75,9 +75,18 @@ export function AccountPage({ data }: { data: BudgetData }) {
     else s.add(tid);
     setSelected(s);
   };
+  const remove = async (t: Transaction) => {
+    const what = t.transferPairId ? 'this transfer from both accounts' : 'this transaction';
+    if (!confirm(`Delete ${what}?`)) return;
+    await deleteTransactions([t.id]);
+    // Drop it (and a transfer's other side) from the selection, so the bulk bar's count stays right.
+    setSelected((s) => new Set([...s].filter((x) => x !== t.id && x !== t.transferPairId)));
+  };
   const showAccount = !account;
   const cols = showAccount ? 10 : 9;
   const editingTxn = editing && editing !== 'new' ? data.transactions.find((t) => t.id === editing) : undefined;
+  // The actions bar works on the ticked rows, or on the row being edited if none are ticked.
+  const barIds = selected.size ? [...selected] : editingTxn ? [editingTxn.id] : [];
 
   return (
     <div className="page">
@@ -135,7 +144,20 @@ export function AccountPage({ data }: { data: BudgetData }) {
         <input className="register-search" type="search" placeholder="Search payee, memo, category…" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
 
-      {!isMobile && selected.size > 0 && <BulkBar data={data} ids={[...selected]} onDone={() => setSelected(new Set())} />}
+      {!isMobile && barIds.length > 0 && (
+        <BulkBar
+          // Start fresh (no half-picked category) when the bar switches to another transaction.
+          key={selected.size ? 'selected' : editing}
+          data={data}
+          ids={barIds}
+          editingOnly={selected.size === 0}
+          onDone={() => {
+            // Close the editor if its transaction was acted on, so saving it can't undo the action.
+            if (editing && barIds.includes(editing)) setEditing(null);
+            setSelected(new Set());
+          }}
+        />
+      )}
 
       {isMobile ? (
         <>
@@ -204,7 +226,16 @@ export function AccountPage({ data }: { data: BudgetData }) {
             {editing === 'new' && <TransactionRowEditor data={data} accountId={account?.id} showAccount={showAccount} onDone={() => setEditing(null)} />}
             {rows.list.map((t) =>
               editing === t.id ? (
-                <TransactionRowEditor key={t.id} data={data} txn={t} showAccount={showAccount} onDone={() => setEditing(null)} />
+                <TransactionRowEditor
+                  key={t.id}
+                  data={data}
+                  txn={t}
+                  showAccount={showAccount}
+                  selected={selected.has(t.id)}
+                  onToggle={() => toggle(t.id)}
+                  clearedButton={<ClearedButton t={t} />}
+                  onDone={() => setEditing(null)}
+                />
               ) : (
                 <TxnRow
                   key={t.id}
@@ -217,6 +248,7 @@ export function AccountPage({ data }: { data: BudgetData }) {
                   selected={selected.has(t.id)}
                   onToggle={() => toggle(t.id)}
                   onEdit={() => setEditing(t.id)}
+                  onDelete={() => remove(t)}
                 />
               ),
             )}
@@ -238,6 +270,18 @@ export function AccountPage({ data }: { data: BudgetData }) {
   );
 }
 
+function ClearedButton({ t }: { t: Transaction }) {
+  return (
+    <button
+      className={`cleared-btn ${t.cleared}`}
+      title={t.cleared === 'reconciled' ? 'Reconciled' : t.cleared === 'cleared' ? 'Cleared (click to unclear)' : 'Uncleared (click to clear)'}
+      onClick={() => setCleared(t.id, NEXT_CLEARED[t.cleared])}
+    >
+      {t.cleared === 'reconciled' ? '🔒' : 'C'}
+    </button>
+  );
+}
+
 function TxnRow({
   t,
   data,
@@ -248,6 +292,7 @@ function TxnRow({
   selected,
   onToggle,
   onEdit,
+  onDelete,
 }: {
   t: Transaction;
   data: BudgetData;
@@ -258,6 +303,7 @@ function TxnRow({
   selected: boolean;
   onToggle: () => void;
   onEdit: () => void;
+  onDelete: () => void;
 }) {
   const cat = t.splits?.length
     ? `Split (${t.splits.length})`
@@ -270,13 +316,7 @@ function TxnRow({
         <input type="checkbox" checked={selected} onChange={onToggle} aria-label="Select" />
       </td>
       <td>
-        <button
-          className={`cleared-btn ${t.cleared}`}
-          title={t.cleared === 'reconciled' ? 'Reconciled' : t.cleared === 'cleared' ? 'Cleared (click to unclear)' : 'Uncleared (click to clear)'}
-          onClick={() => setCleared(t.id, NEXT_CLEARED[t.cleared])}
-        >
-          {t.cleared === 'reconciled' ? '🔒' : 'C'}
-        </button>
+        <ClearedButton t={t} />
       </td>
       <td onClick={onEdit}>{formatDate(t.date)}</td>
       {showAccount && <td onClick={onEdit}>{accountsById.get(t.accountId)?.name}</td>}
@@ -308,6 +348,19 @@ function TxnRow({
       <td className="row-actions">
         <button className="icon-btn edit" onClick={onEdit} title="Edit" aria-label={`Edit ${t.payee}`}>
           ✎
+        </button>
+        <button
+          className="icon-btn delete"
+          // A quick second click on the trash shouldn't also open the row for editing.
+          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={onDelete}
+          title="Delete"
+          aria-label={`Delete ${t.payee}`}
+        >
+          {/* Drawn rather than the 🗑 character, which renders too faint to make out. */}
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 6h18M8 6V4h8v2M5 6l1 15h12l1-15M10 11v6M14 11v6" />
+          </svg>
         </button>
       </td>
     </tr>
@@ -389,11 +442,11 @@ function MobileTxnList({
   return <div className="txn-list">{out}</div>;
 }
 
-function BulkBar({ data, ids, onDone }: { data: BudgetData; ids: string[]; onDone: () => void }) {
+function BulkBar({ data, ids, editingOnly, onDone }: { data: BudgetData; ids: string[]; editingOnly: boolean; onDone: () => void }) {
   const [cat, setCat] = useState<string | null>(null);
   return (
     <div className="banner warn" style={{ background: 'var(--accent-soft)', color: 'var(--text)' }}>
-      <strong>{ids.length} selected</strong>
+      <strong>{editingOnly ? 'Editing 1 transaction' : `${ids.length} selected`}</strong>
       <CategorySelect data={data} value={cat} onChange={setCat} noneLabel="Categorize as…" />
       <button
         className="btn small"
@@ -428,9 +481,12 @@ function BulkBar({ data, ids, onDone }: { data: BudgetData; ids: string[]; onDon
       >
         Delete
       </button>
-      <button className="btn small ghost" onClick={onDone}>
-        Clear selection
-      </button>
+      {/* While only editing, the row's own ✕ cancels. */}
+      {!editingOnly && (
+        <button className="btn small ghost" onClick={onDone}>
+          Clear selection
+        </button>
+      )}
     </div>
   );
 }

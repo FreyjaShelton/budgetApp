@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { deleteTransactions, saveTransaction } from '../actions';
 import { today } from '../lib/month';
 import { centsToInput, formatMoney, parseMoney } from '../lib/money';
@@ -197,7 +197,13 @@ function CategoryField({ data, form }: { data: BudgetData; form: Form }) {
  * Desktop: edits in place, in the same fixed-width columns as a normal row, with Save/Cancel
  * in the row's own actions column, so nothing around it moves.
  */
-export function TransactionRowEditor({ showAccount, ...props }: EditorProps & { showAccount: boolean }) {
+export function TransactionRowEditor({
+  showAccount,
+  selected,
+  onToggle,
+  clearedButton,
+  ...props
+}: EditorProps & { showAccount: boolean; selected?: boolean; onToggle?: () => void; clearedButton?: ReactNode }) {
   const form = useTxnForm(props);
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Enter' && !(e.target instanceof HTMLSelectElement) && !(e.target instanceof HTMLButtonElement)) {
@@ -211,8 +217,11 @@ export function TransactionRowEditor({ showAccount, ...props }: EditorProps & { 
   return (
     <>
       <tr className="editing" onKeyDown={onKey}>
-        <td />
-        <td />
+        <td>
+          {/* A new transaction has nothing to select yet. */}
+          {onToggle && <input type="checkbox" checked={selected} onChange={onToggle} aria-label="Select" />}
+        </td>
+        <td>{clearedButton}</td>
         <td>
           <input type="date" value={form.date} onChange={(e) => form.setDate(e.target.value)} aria-label="Date" />
         </td>
